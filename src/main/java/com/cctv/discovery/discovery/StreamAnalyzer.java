@@ -446,22 +446,27 @@ public final class StreamAnalyzer implements AutoCloseable {
         }
 
         if (stream.getRole() == RTSPStream.Role.SUB) {
+            List<String> outside = new ArrayList<>();
             Integer height = stream.getHeight();
             if (height != null) {
                 int min = config.getSubStreamMinHeight();
                 int max = config.getSubStreamMaxHeight();
                 if (height < min || height > max) {
-                    issues.add("Resolution outside " + min + "p-" + max + "p");
+                    outside.add("Resolution outside " + min + "p-" + max + "p");
                 }
             }
             String codec = stream.getCodec();
             if (codec != null && !codec.contains("H.264")) {
-                issues.add("Codec is " + codec + ", not H.264");
+                outside.add("Codec is " + codec + ", not H.264");
             }
             Integer bitrate = stream.getBitrateKbps();
             int maxKbps = config.getSubStreamMaxKbps();
             if (bitrate != null && bitrate >= maxKbps) {
-                issues.add("Bitrate " + bitrate + " kbps is at or above " + maxKbps + " kbps");
+                outside.add("Bitrate " + bitrate + " kbps is at or above " + maxKbps + " kbps");
+            }
+            if (!outside.isEmpty()) {
+                issues.addAll(outside);
+                raiseSubStreamFinding(device, stream.getStreamName() + ": " + String.join(", ", outside));
             }
         }
 
@@ -471,6 +476,30 @@ public final class StreamAnalyzer implements AutoCloseable {
 
         stream.setCompliant(issues.isEmpty());
         stream.setComplianceIssues(issues.isEmpty() ? null : String.join("; ", issues));
+    }
+
+    private static final String SUB_STREAM_LIMITS = "Sub-stream outside the limits";
+
+    /**
+     * One finding per device, naming every sub-stream at fault. A device keeps
+     * a single finding of each title, so raising one per stream would report a
+     * recorder's first bad channel and drop the rest.
+     */
+    private void raiseSubStreamFinding(Device device, String problem) {
+        String detail = problem;
+        for (Finding finding : device.getFindings()) {
+            if (SUB_STREAM_LIMITS.equals(finding.title())) {
+                if (List.of(finding.detail().split("; ")).contains(problem)) {
+                    return;
+                }
+                detail = finding.detail() + "; " + problem;
+                device.getFindings().remove(finding);
+            }
+        }
+        device.addFinding(new Finding(Finding.Severity.MEDIUM, "Compliance", SUB_STREAM_LIMITS, detail,
+                "Set the sub-stream to H.264, between " + config.getSubStreamMinHeight() + "p and "
+                        + config.getSubStreamMaxHeight() + "p, below " + config.getSubStreamMaxKbps()
+                        + " kbps, so that many cameras can be watched at once."));
     }
 
     static boolean isHighProfile(String profile) {

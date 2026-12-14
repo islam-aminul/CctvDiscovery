@@ -535,8 +535,28 @@ public final class ScanCoordinator {
         boolean needsPassword = access.challenged()
                 || (!access.onvifAuthenticated() && !device.getOpenOnvifPorts().isEmpty());
 
+        Integer sdkPort = device.getOpenSpecialPorts().stream()
+                .filter(port -> NetworkScanner.vendorForSdkPort(port) != null)
+                .findFirst().orElse(null);
+
         device.setStatus(Device.DeviceStatus.AUTH_FAILED);
-        if (!videoDevice) {
+        if (!videoDevice && sdkPort != null) {
+            // A device reachable only over its maker's own protocol is worth
+            // calling out, because no amount of RTSP probing will reach it. It
+            // is still a camera or recorder: calling it "Not a camera" beside a
+            // finding that names its maker contradicted itself.
+            String vendor = NetworkScanner.vendorForSdkPort(sdkPort);
+            device.setAuthFailed(false);
+            if (device.getType() == Device.DeviceType.UNKNOWN) {
+                device.setType(Device.DeviceType.CAMERA);
+            }
+            device.setErrorMessage("Answers only on " + vendor + "'s own protocol");
+            device.addFinding(new Finding(Finding.Severity.INFO, "Access",
+                    "Reachable only over the manufacturer's own protocol",
+                    vendor + " management port " + sdkPort + " is open, but no ONVIF or RTSP service answered.",
+                    "Enable ONVIF and RTSP on the device, or record it from " + vendor
+                            + "'s own software; this tool speaks ONVIF and RTSP only."));
+        } else if (!videoDevice) {
             device.setAuthFailed(false);
             device.setType(Device.DeviceType.UNKNOWN);
             device.setErrorMessage("Not a camera or recorder");
@@ -566,20 +586,6 @@ public final class ScanCoordinator {
             device.addFinding(new Finding(Finding.Severity.INFO, "Access", "Stream address unknown",
                     "The device answers on RTSP, but none of the known stream paths returned video.",
                     "Add this model's stream path under Settings, Stream Paths."));
-        }
-
-        // A device reachable only over its maker's own protocol is worth
-        // calling out, because no amount of RTSP probing will reach it.
-        for (int port : device.getOpenSpecialPorts()) {
-            String vendor = NetworkScanner.vendorForSdkPort(port);
-            if (vendor != null) {
-                device.addFinding(new Finding(Finding.Severity.INFO, "Access",
-                        "Reachable only over the manufacturer's own protocol",
-                        vendor + " management port " + port + " is open, but no ONVIF or RTSP service answered.",
-                        "Enable ONVIF and RTSP on the device, or record it from " + vendor
-                                + "'s own software; this tool speaks ONVIF and RTSP only."));
-                break;
-            }
         }
     }
 }

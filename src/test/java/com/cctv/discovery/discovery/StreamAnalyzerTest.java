@@ -110,6 +110,28 @@ class StreamAnalyzerTest {
     }
 
     @Test
+    @DisplayName("Every sub-stream outside the limits is named in one finding")
+    void subStreamLimitsRaiseOneFinding() {
+        StreamAnalyzer analyzer = new StreamAnalyzer();
+        Device recorder = new Device("10.0.0.2");
+        RTSPStream first = stream("CH1 Sub", 1280, 720, "H.265", "Main", 1024);
+        RTSPStream good = stream("CH2 Sub", 640, 360, "H.264", "Main 3.0", 400);
+        RTSPStream third = stream("CH3 Sub", 640, 360, "H.264", "Main 3.0", 900);
+        for (RTSPStream sub : List.of(first, good, third, first)) {
+            sub.setRole(RTSPStream.Role.SUB);
+            analyzer.checkCompliance(recorder, sub);
+        }
+
+        assertEquals(1, recorder.getFindings().size());
+        Finding finding = recorder.getFindings().getFirst();
+        assertEquals(Finding.Severity.MEDIUM, finding.severity());
+        assertEquals("CH1 Sub: Resolution outside 360p-480p, Codec is H.265, not H.264, "
+                + "Bitrate 1024 kbps is at or above 512 kbps; "
+                + "CH3 Sub: Bitrate 900 kbps is at or above 512 kbps", finding.detail());
+        assertTrue(good.isCompliant());
+    }
+
+    @Test
     @DisplayName("Sub-stream limits apply only to the sub-stream")
     void appliesSubStreamRules() {
         StreamAnalyzer analyzer = new StreamAnalyzer();

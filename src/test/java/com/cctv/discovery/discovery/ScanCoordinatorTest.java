@@ -136,6 +136,25 @@ class ScanCoordinatorTest {
                 .findFirst().orElseThrow();
         assertEquals(Finding.Severity.INFO, finding.severity());
         assertTrue(finding.recommendation().contains("ONVIF"));
+
+        // The finding names its maker, so the row must not say "Not a camera".
+        assertEquals("No video", device.statusLabel());
+        assertEquals(Device.DeviceType.CAMERA, device.getType());
+        assertEquals("Answers only on Dahua's own protocol", device.getErrorMessage());
+        assertFalse(device.isAuthFailed());
+    }
+
+    @Test
+    @DisplayName("A refused password is not reported as no RTSP service, whatever else is open")
+    void vendorPortIsSilentWhenRtspAnswered() {
+        Device device = device("192.168.0.17");
+        device.getOpenRtspPorts().add(554);
+        device.getOpenSpecialPorts().add(37777);
+
+        ScanCoordinator.finalizeStatus(device, access(false, true, false));
+
+        assertTrue(hasFinding(device, "Could not sign in"));
+        assertFalse(hasFinding(device, "Reachable only over the manufacturer's own protocol"));
     }
 
     @Test

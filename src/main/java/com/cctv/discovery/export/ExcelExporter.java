@@ -13,6 +13,7 @@ import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
@@ -427,6 +428,7 @@ public final class ExcelExporter {
         finish(sheet, headers.size(), rowNum);
         widths(sheet, 3_600, 3_000, 3_000, 6_000, 4_000, 6_000, 3_000, 4_000, 4_600, 4_600, 5_000, 11_000,
                 3_200, 2_400, 3_600, 4_200, 7_000, 3_000, 3_000);
+        fitText(sheet, headers.size());
     }
 
     // ---------------------------------------------------------------- Streams
@@ -480,6 +482,7 @@ public final class ExcelExporter {
         finish(sheet, headers.size(), rowNum);
         widths(sheet, 3_600, 6_000, 3_200, 4_200, 2_400, 3_200, 14_000, 3_400, 2_600, 3_400,
                 3_400, 2_800, 3_200, 3_400, 2_800, 12_000);
+        fitText(sheet, headers.size());
     }
 
     private CellStyle flaggedIf(Styles styles, String issues, String keyword) {
@@ -661,6 +664,9 @@ public final class ExcelExporter {
             xssf.lockSelectLockedCells(false);
             xssf.lockSelectUnlockedCells(false);
             xssf.lockAutoFilter(false);
+            // Widths only change how the report is viewed, not what it says.
+            xssf.lockFormatColumns(false);
+            xssf.lockFormatRows(false);
         }
         workbook.setWorkbookPassword(password, HashAlgorithm.sha512);
         workbook.lockStructure();
@@ -683,6 +689,31 @@ public final class ExcelExporter {
     private void widths(Sheet sheet, int... widths) {
         for (int i = 0; i < widths.length; i++) {
             sheet.setColumnWidth(i, widths[i]);
+        }
+    }
+
+    /** The widest a column grows to fit its text, in characters. */
+    private static final int MAX_FITTED_CHARS = 120;
+
+    /**
+     * Widen any column whose text would be cut off, such as a stream address
+     * with its credentials. Never narrows one, and leaves wrapped cells alone.
+     * Measured by length rather than autoSizeColumn, which needs the fonts of
+     * the computer it runs on.
+     */
+    private void fitText(Sheet sheet, int columns) {
+        for (int column = 0; column < columns; column++) {
+            int longest = 0;
+            for (Row row : sheet) {
+                Cell cell = row.getCell(column);
+                if (cell != null && cell.getCellType() == CellType.STRING && !cell.getCellStyle().getWrapText()) {
+                    longest = Math.max(longest, cell.getStringCellValue().length());
+                }
+            }
+            int width = Math.min(longest + 2, MAX_FITTED_CHARS) * 256;
+            if (width > sheet.getColumnWidth(column)) {
+                sheet.setColumnWidth(column, width);
+            }
         }
     }
 

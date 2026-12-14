@@ -112,6 +112,7 @@ class ExcelExporterTest {
             for (Sheet sheet : workbook) {
                 org.apache.poi.xssf.usermodel.XSSFSheet xssf = (org.apache.poi.xssf.usermodel.XSSFSheet) sheet;
                 assertTrue(xssf.getProtect(), sheet.getSheetName() + " is not protected");
+                assertFalse(xssf.isFormatColumnsLocked(), "a reader must be able to widen a column");
                 assertFalse(xssf.isSelectLockedCellsLocked(),
                         sheet.getSheetName() + ": cells must stay selectable, or they cannot be copied");
                 assertFalse(xssf.isAutoFilterLocked(), sheet.getSheetName() + ": filters must keep working");
@@ -244,5 +245,32 @@ class ExcelExporterTest {
             }
         }
         return sb.toString();
+    }
+
+    @Test
+    @DisplayName("No stream address is cut off by its column")
+    void columnsFitTheirText() throws Exception {
+        File file = tempDir.resolve("widths.xlsx").toFile();
+        Device camera = sampleDevices().getFirst();
+        RTSPStream lengthy = new RTSPStream("Sub", "rtsp://192.168.0.113:554/cam/realmonitor?channel=1&subtype=1");
+        camera.addStream(lengthy);
+
+        new ExcelExporter().export(List.of(camera), null, ExcelExporter.ReportOptions.of("S1"), file);
+
+        try (XSSFWorkbook workbook = new XSSFWorkbook(file)) {
+            for (String name : List.of("Devices", "Streams")) {
+                Sheet sheet = workbook.getSheet(name);
+                for (Row row : sheet) {
+                    for (Cell cell : row) {
+                        if (cell.getCellType() == org.apache.poi.ss.usermodel.CellType.STRING
+                                && !cell.getCellStyle().getWrapText()) {
+                            int chars = sheet.getColumnWidth(cell.getColumnIndex()) / 256;
+                            assertTrue(cell.getStringCellValue().length() <= chars,
+                                    name + " " + cell.getAddress() + " is cut off: " + chars + " characters wide");
+                        }
+                    }
+                }
+            }
+        }
     }
 }

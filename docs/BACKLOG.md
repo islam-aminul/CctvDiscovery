@@ -21,9 +21,6 @@ way. This replaces the point-in-time `PROJECT_REVIEW.md` that lived on the
   excluded it, and announcement listening off. All gave the expected result.
   It serves video to anyone while ONVIF wants a password; a camera whose ONVIF
   answers anyone has only met the fake device service.
-- **Sub-stream limits are configured but never checked.** `compliance.sub.max.height`
-  and `compliance.sub.max.kbps` are in the settings file with getters, but no
-  finding reads them, so an oversized sub-stream is not reported.
 - **Excel's library logs to nowhere.** POI logs through Log4j, which finds no
   provider and prints an error line to the console on every export. Adding
   `log4j-to-slf4j` would route it into the application log.
@@ -78,7 +75,7 @@ Kept here so the same ground is not re-reviewed.
 
 | Item | Where it stands |
 |---|---|
-| No unit tests | 184 tests |
+| No unit tests | 187 tests |
 | Excel password derived from a fixed code in the source | The code is gone; each report is protected with its own random password that is never shown |
 | Report claimed protection it did not have | Sheets and workbook structure are locked; checked in Excel 16 on 2026-10-10: edits, new sheets, renames and unprotecting are refused, while selecting, copying and filtering work. Not encrypted: anyone with the file can read it, stream passwords included |
 | JVM-wide TLS verification disabled | Scoped to the ONVIF client only |
@@ -129,3 +126,7 @@ Kept here so the same ground is not re-reviewed.
 | The SFX described itself as Microsoft's Internet Explorer | Carries the launcher's version information; publisher and company read "CCTV Discovery" |
 | Help screenshots from v1.1.4, with another product's branding | Retaken from the current window; the manual rewritten to match |
 | Dependency licences stripped from the package | LICENSE, NOTICE, THIRD-PARTY-NOTICES.txt and a licenses folder ship with it |
+| A sub-stream outside the limits showed only on the Streams sheet | Also a finding, one per device, naming every sub-stream at fault. An earlier entry here said the limits were never checked; they were, but nothing pointed to the result |
+| Long stream addresses were cut off, in sheets locked against widening | Columns fit their text, and widths can be changed while the contents stay locked |
+| A device on its maker's own port only was labelled "Not a camera" | Labelled "No video", with a note naming the protocol |
+| A camera that refused the password was also said to offer no ONVIF or RTSP | That finding is raised only when neither answered |

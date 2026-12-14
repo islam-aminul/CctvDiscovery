@@ -445,7 +445,8 @@
             <tr><td>Sign-in needed</td><td>The device asks for a password and none of those entered worked, or
                 none was entered. Add the right one and use <em>Try other credentials...</em></td></tr>
             <tr><td>No video</td><td>A camera or recorder, but no stream address it serves was found. If its
-                stream path is unusual, add it under Settings, Stream Paths.</td></tr>
+                stream path is unusual, add it under Settings, Stream Paths. If the note says it answers only on its
+                maker's own protocol, turn on ONVIF and RTSP on the device.</td></tr>
             <tr><td>Not a camera</td><td>Something on the network that is not a camera or recorder.</td></tr>
             <tr><td>Error</td><td>Something went wrong while checking it; the note says what.</td></tr>
         </table>
@@ -456,7 +457,8 @@
         <ul>
             <li><strong>High:</strong> video readable without a password.</li>
             <li><strong>Medium:</strong> device details readable over ONVIF without a password; the device clock
-                out of step with this computer; a stream that browsers cannot play without converting it.</li>
+                out of step with this computer; a stream that browsers cannot play without converting it; a
+                sub-stream that is too large, uses too much bandwidth or is not H.264.</li>
             <li><strong>Info:</strong> ONVIF refused the password, or needs one, so the model and firmware could
                 not be read even though video was found; a device reachable only over its maker's own
                 protocol.</li>
