@@ -63,6 +63,11 @@ public final class NetworkScanner implements AutoCloseable {
         cancelled = true;
     }
 
+    /** Scan again after a {@link #cancel}. */
+    public void reset() {
+        cancelled = false;
+    }
+
     private boolean stopped() {
         return cancelled || Thread.currentThread().isInterrupted();
     }
@@ -300,6 +305,39 @@ public final class NetworkScanner implements AutoCloseable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /**
+     * Find out again what one device has open, replacing what was known.
+     *
+     * @return false when nothing answered, in which case the device is left as
+     *         it was
+     */
+    public boolean rescanPorts(Device device) {
+        Device fresh = scanHost(device.getIpAddress(), config.getHttpPorts(), config.getRtspPorts(),
+                config.getOtherPorts());
+        if (fresh == null) {
+            return false;
+        }
+        replace(device.getOpenHttpPorts(), fresh.getOpenHttpPorts());
+        replace(device.getOpenOnvifPorts(), fresh.getOpenOnvifPorts());
+        replace(device.getOpenRtspPorts(), fresh.getOpenRtspPorts());
+        replace(device.getOpenSpecialPorts(), fresh.getOpenSpecialPorts());
+        if (fresh.getOnvifServiceUrl() != null) {
+            device.setOnvifServiceUrl(fresh.getOnvifServiceUrl());
+        }
+        if (device.getManufacturer() == null) {
+            device.setManufacturer(fresh.getManufacturer());
+        }
+        if (device.getType() == Device.DeviceType.UNKNOWN) {
+            device.setType(fresh.getType());
+        }
+        return true;
+    }
+
+    private static void replace(List<Integer> target, List<Integer> source) {
+        target.clear();
+        target.addAll(source);
     }
 
     /** Scan one host; null when nothing answers. */

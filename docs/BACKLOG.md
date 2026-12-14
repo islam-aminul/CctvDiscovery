@@ -75,7 +75,7 @@ Kept here so the same ground is not re-reviewed.
 
 | Item | Where it stands |
 |---|---|
-| No unit tests | 187 tests |
+| No unit tests | 195 tests |
 | Excel password derived from a fixed code in the source | The code is gone; each report is protected with its own random password that is never shown |
 | Report claimed protection it did not have | Sheets and workbook structure are locked; checked in Excel 16 on 2026-10-10: edits, new sheets, renames and unprotecting are refused, while selecting, copying and filtering work. Not encrypted: anyone with the file can read it, stream passwords included |
 | JVM-wide TLS verification disabled | Scoped to the ONVIF client only |
@@ -128,5 +128,10 @@ Kept here so the same ground is not re-reviewed.
 | Dependency licences stripped from the package | LICENSE, NOTICE, THIRD-PARTY-NOTICES.txt and a licenses folder ship with it |
 | A sub-stream outside the limits showed only on the Streams sheet | Also a finding, one per device, naming every sub-stream at fault. An earlier entry here said the limits were never checked; they were, but nothing pointed to the result |
 | Long stream addresses were cut off, in sheets locked against widening | Columns fit their text, and widths can be changed while the contents stay locked |
+| After Stop, every later scan found no devices until the program was restarted | Fixed in 2.0.1: the port scanner and the stream analyser kept the stop request. 2.0.0 is affected |
+| "Try other credentials..." left "Could not sign in" in the report and never measured the streams it found | Runs as a one-device scan with progress and Stop: earlier findings are replaced and streams measured. Checked against a password-protected H.264 server and the CP Plus camera |
+| "Try other credentials..." refused a password already in the list, even for a device it had never been tried on | Sent anyway, and before the others |
+| A device from a saved scan could not be retried: its ports had lost their meaning | Its ports are checked again first; if it does not answer, its saved results stay |
+| A device being identified when Stop was pressed was blamed on an unknown stream path | Shown as "Cancelled", with no finding |
 | A device on its maker's own port only was labelled "Not a camera" | Labelled "No video", with a note naming the protocol |
 | A camera that refused the password was also said to offer no ONVIF or RTSP | That finding is raised only when neither answered |

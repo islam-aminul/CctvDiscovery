@@ -49,6 +49,11 @@ public final class StreamAnalyzer implements AutoCloseable {
         cancelled = true;
     }
 
+    /** Measure again after a {@link #cancel}. */
+    public void reset() {
+        cancelled = false;
+    }
+
     /** Analyse every stream of a device, bounded by the configured timeout. */
     public void analyzeDevice(Device device) {
         List<RTSPStream> streams = device.getRtspStreams();

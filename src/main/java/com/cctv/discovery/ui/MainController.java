@@ -1085,10 +1085,15 @@ public class MainController {
      * Show dialog to retry authentication with a different credential.
      */
     private void showRetryCredentialDialog(Device device) {
+        if (discoveryInProgress) {
+            showAlert("Scan running", "Wait for the scan to finish, or stop it, before trying other credentials.",
+                    Alert.AlertType.WARNING);
+            return;
+        }
         logger.info("User requested retry for device: {}", device.getIpAddress());
 
         Dialog<ButtonType> dialog = Modals.dialog("Retry Sign-in", "Try other sign-in details",
-                "For " + device.getIpAddress() + ". What works here is kept for the devices after it.");
+                "For " + device.getIpAddress() + ". The password is added to the list for later scans.");
 
         GridPane grid = new GridPane();
         grid.setHgap(10);
@@ -1102,7 +1107,7 @@ public class MainController {
         // someone watching over the operator's shoulder.
         PasswordField tfRetryPassword = new PasswordField();
         tfRetryPassword.setPromptText("Password");
-        tfRetryPassword.setTooltip(Modals.tip("Tried against this device only, and added to the list for later devices."));
+        tfRetryPassword.setTooltip(Modals.tip("Tried first on this device, before the credentials already in the list."));
 
         grid.add(new Label("Username"), 0, 0);
         grid.add(tfRetryUsername, 1, 0);
@@ -1125,47 +1130,21 @@ public class MainController {
             String password = tfRetryPassword.getText();
 
             if (!username.isEmpty()) {
-                // Check if this credential was already used in discovery
-                boolean alreadyUsed = credentials.stream()
+                // One already in the list is still worth sending: it may have been
+                // added for another device after this one was scanned.
+                Credential entered = new Credential(username, password);
+                boolean known = credentials.stream()
                         .anyMatch(c -> c.getUsername().equals(username) && c.getPassword().equals(password));
-
-                if (alreadyUsed) {
-                    showAlert("Credential Already Used",
-                            "This credential was already tried during discovery and failed.\nPlease enter a different username or password.",
-                            Alert.AlertType.WARNING);
-                    return;
+                List<Credential> attempts = new java.util.ArrayList<>();
+                attempts.add(entered);
+                credentials.stream()
+                        .filter(c -> !(c.getUsername().equals(username) && c.getPassword().equals(password)))
+                        .forEach(attempts::add);
+                if (!known) {
+                    credentials.add(entered);
+                    updateCredentialSummary();
                 }
-
-                // Add to credentials list
-                Credential newCred = new Credential(username, password);
-                credentials.add(newCred);
-                logger.info("Added new credential to list: {}", username);
-
-                // Retry authentication in background
-                executorService.submit(() -> {
-                    logger.info("Starting RETRY authentication for device: {}", device.getIpAddress());
-
-                    // Reset device state
-                    device.getRtspStreams().clear();
-                    device.setUsername(null);
-                    device.setPassword(null);
-                    device.setAuthFailed(false);
-                    device.setErrorMessage(null);
-
-                    Platform.runLater(() -> {
-                        device.setStatus(Device.DeviceStatus.AUTHENTICATING);
-                        tvResults.refresh();
-                    });
-
-                    // Run authentication again
-                    scanner.identify(device, List.copyOf(credentials), scanListener);
-
-                    Platform.runLater(() -> tvResults.refresh());
-                });
-
-                showAlert("Retry Started",
-                        "Retrying authentication for " + device.getIpAddress() + " with new credential.",
-                        Alert.AlertType.INFORMATION);
+                retryDevice(device, List.copyOf(attempts));
             } else {
                 showAlert("Invalid Input", "Enter a username. A blank password is allowed.", Alert.AlertType.WARNING);
             }
@@ -1173,6 +1152,37 @@ public class MainController {
     }
 
 
+
+    /** Sign in to one device again and measure it, with the window busy as it is for a scan. */
+    private void retryDevice(Device device, List<Credential> attempts) {
+        discoveryInProgress = true;
+        disableInputs();
+        btnExport.setDisable(true);
+        btnStop.setVisible(true);
+        btnStop.setManaged(true);
+        progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+        lblProgress.setText("Signing in to " + device.getIpAddress() + "...");
+        scanner.configureValidation(selectedValidationMethod);
+
+        executorService.submit(() -> {
+            String outcome;
+            try {
+                boolean answered = scanner.retry(device, attempts, scanListener);
+                outcome = scanner.isCancelled() ? "Stopped."
+                        : !answered ? device.getIpAddress() + " did not answer; its earlier results are kept."
+                        : device.getErrorMessage() != null ? device.getIpAddress() + ": " + device.getErrorMessage() + "."
+                        : device.getIpAddress() + ": " + device.getRtspStreams().size() + " stream(s) measured.";
+            } catch (Exception e) {
+                logger.error("Retry of {} failed", device.getIpAddress(), e);
+                outcome = device.getIpAddress() + ": " + e.getMessage();
+            }
+            String message = outcome;
+            Platform.runLater(() -> {
+                finishDiscovery(scanner.isCancelled());
+                lblProgress.setText(message);
+            });
+        });
+    }
 
     /**
      * Collect the report details, then write the workbook.

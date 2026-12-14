@@ -126,8 +126,7 @@ public final class ScanCoordinator {
      * the list one at a time.
      */
     public void run(TargetParser.Targets targets, List<Credential> credentials, Listener listener) {
-        cancelled = false;
-        rtspService.reset();
+        clearCancellation();
         long started = System.currentTimeMillis();
 
         listener.onProgress(0.02, config.isWsDiscoveryEnabled()
@@ -179,6 +178,67 @@ public final class ScanCoordinator {
         }
         finish(listener, started);
     }
+
+    /**
+     * Forget an earlier Stop, in every stage that was told about it. The port
+     * scanner and the stream analyser used to be missed, so after one Stop
+     * every later scan found no addresses and measured no streams until the
+     * program was restarted.
+     */
+    private void clearCancellation() {
+        cancelled = false;
+        networkScanner.reset();
+        rtspService.reset();
+        streamAnalyzer.reset();
+    }
+
+    /**
+     * Identify and measure one device again, with credentials it has not been
+     * offered yet. Blocks like {@link #run}, and replaces what was concluded
+     * about the device before: a finding that the earlier password was refused
+     * must not outlive the password that worked.
+     *
+     * @return false when the device no longer answers, in which case its
+     *         earlier results are kept
+     */
+    public boolean retry(Device device, List<Credential> credentials, Listener listener) {
+        clearCancellation();
+        listener.onProgress(0.1, "Signing in to " + device.getIpAddress() + "...");
+
+        // A device from a saved scan carries its port numbers but not what each
+        // one speaks, and without that there is nothing to sign in to.
+        if (device.getOpenRtspPorts().isEmpty() && device.getOpenOnvifPorts().isEmpty()
+                && device.getOpenHttpPorts().isEmpty()
+                && !networkScanner.rescanPorts(device)) {
+            return false;
+        }
+
+        device.getRtspStreams().clear();
+        // True whatever password is offered, and not tested again when one is.
+        device.getFindings().removeIf(finding -> !OPEN_DETAILS.equals(finding.title()));
+        device.setUsername(null);
+        device.setPassword(null);
+        device.setAuthFailed(false);
+        device.setRtspAnonymousAccess(null);
+        device.setErrorMessage(null);
+
+        try {
+            identify(device, credentials, listener);
+            listener.onDeviceChanged(device);
+            if (!cancelled) {
+                measureStreams(List.of(device), listener);
+            }
+        } catch (Exception e) {
+            logger.warn("Could not identify {}: {}", device.getIpAddress(), e.toString());
+            device.setStatus(Device.DeviceStatus.ERROR);
+            device.setErrorMessage(String.valueOf(e.getMessage()));
+        }
+        rtspService.saveLearnedPaths();
+        listener.onDeviceChanged(device);
+        return true;
+    }
+
+    private static final String OPEN_DETAILS = "Device details readable without a password";
 
     private void finish(Listener listener, long started) {
         // Keep what this run learned about stream paths for the next survey.
@@ -260,7 +320,7 @@ public final class ScanCoordinator {
         if (onvifOpen) {
             device.setOnvifAuthMethod(Device.OnvifAuthMethod.NONE);
             device.addFinding(new Finding(Finding.Severity.MEDIUM, "Security",
-                    "Device details readable without a password",
+                    OPEN_DETAILS,
                     "ONVIF answered GetDeviceInformation with no credentials supplied, so anyone on the "
                             + "network can read its model, firmware and stream addresses.",
                     "Turn on ONVIF authentication on the device, or turn ONVIF off if nothing uses it."));
@@ -320,6 +380,13 @@ public final class ScanCoordinator {
                     device, device.getUsername(), device.getPassword(), config.getNvrMaxChannels())) {
                 device.addStream(stream);
             }
+        }
+
+        if (cancelled && device.getRtspStreams().isEmpty()) {
+            // Stopped part way: whatever was not found was not looked for, so
+            // there is nothing to conclude about passwords or stream paths.
+            device.setStatus(Device.DeviceStatus.CANCELLED);
+            return;
         }
 
         checkAnonymousAccess(device);
